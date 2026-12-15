@@ -1,0 +1,33 @@
+# Linux checks on the Xeon's gha-public runner, for trusted triggers only (see .github/RUNNERS.md).
+# Pull requests keep running on GitHub-hosted runners through test.yml.
+name: xeon
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: xeon-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  test:
+    name: test (xeon linux)
+    runs-on: [self-hosted, linux, x64, xeon, public]
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test -- --test-concurrency=2
+      - run: npm run build
