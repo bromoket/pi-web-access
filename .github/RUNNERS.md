@@ -1,33 +1,37 @@
-# Self-hosted CI on the Xeon (added 2026-12-15)
+# Self-hosted CI on the Xeon (added 2026-12-15, updated 2026-12-16)
 
-This fork's Linux checks on trusted triggers run on the Xeon as the shared, hardened **`gha-public`** account,
-which serves every public repository (private repositories use `gha`). This repository is the canary for
-`gha-public`: its first enrolled runner.
+This fork of [nicobailon/pi-web-access](https://github.com/nicobailon/pi-web-access) runs its Linux CI on the Xeon as the shared, hardened
+**`gha-public`** account, which serves every public repository (private repositories use `gha`).
 
-**Labels:** `[self-hosted, linux, x64, xeon, public]`. A job that asks for a label the runner does not have
-just queues. One runner is registered per repository, so this repository's self-hosted jobs run one at a time.
+**Labels:** `[self-hosted, linux, x64, xeon, public]`. One runner is registered per repository.
 
 **What runs where**
-- `xeon.yml` (Xeon): typecheck, tests and build on `push` to `main` and `workflow_dispatch`.
-- `test.yml` (GitHub-hosted, upstream's file, unchanged): pull requests, and `push` to `main` as upstream defines it.
-- **Fork PRs and anything an outsider can trigger stay on GitHub-hosted runners.** A public repository on a
-  persistent self-hosted runner would otherwise run a stranger's code on the Xeon. Publishing, tokens, CodeQL,
-  macOS and Windows also stay hosted.
+- `.github/workflows/xeon.yml` (Xeon): `test.yml` (disabled in this fork: every leg was Linux). It runs on pushes to `main`, on pull requests
+  from this repository's own branches, and on `workflow_dispatch` (input `ref` checks any branch, tag or commit
+  of this repository, so the PR branches and the `bromo` integration branch can be checked too).
+- **A pull request from a fork runs `xeon.yml` on `ubuntu-latest`** (the `runs-on` expression), so nobody
+  else's code reaches the Xeon. Fork pull requests from outside collaborators also need approval before any
+  workflow runs.
+- Still on GitHub's runners: nothing else. Upstream's workflow files are unchanged, so syncing with
+  upstream never conflicts; a hosted duplicate is switched off with `gh workflow disable`, not edited.
+- macOS and Windows move once the Xeon's `gha-mac` and `gha-win` VMs take public jobs.
+
+**One job at a time.** Every CI job on the Xeon, from every repository, takes one host-wide slot before its
+first step. A job that finds it taken logs `Xeon CI queue: another job is running on this host; waiting for it
+to finish...`. GitHub counts that wait against the job's `timeout-minutes`, so jobs here allow 60 minutes and
+each step has its own tight `timeout-minutes`.
 
 **What a job gets**
-- Tools on PATH: `bun` 1.4.5, `node` 26, `gh`, `uv`, `python3` (3.12, plus `python3.13`–`3.15`), `nix`,
-  rootless `podman`, `git`, `gcc`, `cmake`, `make`, `jq`, `shellcheck`. `actions/setup-node` and friends
-  install into the account's tool cache without root.
-- 8 GB / 6 CPUs per job; all runners together are capped at 14 GB / 8 CPUs so production keeps headroom.
+- Tools on PATH: `bun`, `node` 26, `gh`, `uv`, `python3` (3.12, plus 3.13–3.15), `nix`, rootless `podman`,
+  `git`, `gcc`, `cmake`, `make`, `jq`, `shellcheck`, `tmux`. `actions/setup-node` and friends install into
+  the account's tool cache without root.
+- 8 GB / 6 CPUs per job; all runners together are capped at 10 GB / 8 CPUs, so production keeps headroom.
 
 **What a job cannot do**
 - No sudo, no Docker (`services:`, `container:` and Docker actions fail), no systemd access, no deploy rights.
-- `/home` is hidden except the account's own home.
 - Network: internet only. The LAN, the tailnet (100.64.0.0/10), Docker networks and link-local addresses are
-  blocked; loopback works (tests may bind 127.0.0.1).
-- The account is shared and persistent: never write credentials outside `$RUNNER_TEMP`.
+  blocked; loopback works.
+- The account is shared and persistent: global installs go to `$RUNNER_TEMP`, and credentials never leave it.
 
-**Rollback.** Revert the commit that added `xeon.yml`; the runner is removed with `xeon-runner remove` after the
-operator stops it.
-
-**Admin.** Workstation: `xeon-runner add|remove|list|restart-idle`. Xeon: `/usr/local/sbin/gha-runner`.
+**Rollback.** `gh workflow enable` the disabled upstream workflow and revert the commit that added `xeon.yml`;
+the runner is removed with `xeon-runner remove` after the operator stops it.

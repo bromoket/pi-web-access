@@ -1,33 +1,47 @@
-# Linux checks on the Xeon's gha-public runner, for trusted triggers only (see .github/RUNNERS.md).
-# Pull requests keep running on GitHub-hosted runners through test.yml.
+# Linux CI on the Xeon's gha-public runner (see .github/RUNNERS.md).
+# Pull requests from this repository's own branches run here too. A pull request from a fork runs on
+# ubuntu-latest instead, so nobody else's code reaches the Xeon. macOS and Windows legs stay on GitHub's
+# runners in upstream's workflows until the Xeon's macOS and Windows runners take public jobs.
 name: xeon
 
 on:
   push:
     branches: [main]
+  pull_request:
   workflow_dispatch:
+    inputs:
+      ref:
+        description: Branch, tag or commit of this repository to check (empty = the dispatched branch)
+        required: false
+        default: ""
 
 permissions:
   contents: read
 
 concurrency:
-  group: xeon-${{ github.ref }}
-  cancel-in-progress: false
+  group: xeon-${{ github.event.pull_request.number || inputs.ref || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   test:
     name: test (xeon linux)
-    runs-on: [self-hosted, linux, x64, xeon, public]
-    timeout-minutes: 30
+    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('["self-hosted","linux","x64","xeon","public"]') || 'ubuntu-latest' }}
+    timeout-minutes: 60
+    if: ${{ !contains(inputs.ref || '', 'pull/') }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ inputs.ref }}
           persist-credentials: false
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '24'
+          node-version: 24
           cache: npm
       - run: npm ci
+        timeout-minutes: 10
       - run: npm run typecheck
+        timeout-minutes: 10
       - run: npm test -- --test-concurrency=2
+        timeout-minutes: 20
       - run: npm run build
+        timeout-minutes: 10
