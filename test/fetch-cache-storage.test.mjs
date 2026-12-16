@@ -224,7 +224,10 @@ test("cache pruning expires fetched results without changing the retrieval windo
 
 test("storing a later fetch reclaims expired in-memory payloads before retrieval", async () => {
 	await useTempAgentDir();
-	const startedAt = originalDateNow();
+	// The fake clock starts a second in the past. The "later" cache file gets a real mtime from the kernel's
+	// coarse clock, which can lag Date.now() by a timer tick; starting at the precise current time, that file
+	// could look a few milliseconds over the TTL and be pruned the moment it is written.
+	const startedAt = originalDateNow() - 1000;
 	const ttl = 60 * 60 * 1000;
 	Date.now = () => startedAt;
 	// An invalid cache id fails the cache write, so the payload stays in memory.
