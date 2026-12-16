@@ -18,7 +18,7 @@ This fork of [nicobailon/pi-web-access](https://github.com/nicobailon/pi-web-acc
 
 **One job at a time.** Every CI job on the Xeon, from every repository, takes one host-wide slot before its
 first step. A job that finds it taken logs `Xeon CI queue: another job is running on this host; waiting for it
-to finish...`. GitHub counts that wait against the job's `timeout-minutes`, so jobs here allow 60 minutes and
+to finish...`. GitHub counts that wait against the job's `timeout-minutes`, so jobs here allow 180 minutes and
 each step has its own tight `timeout-minutes`.
 
 **What a job gets**
